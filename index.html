@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>実家→自宅 帰宅アプリ</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body{
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+      min-height:100vh; padding:20px;
+    }
+    .container{ max-width:650px; margin:0 auto; }
+    .card{
+      background:white; border-radius:15px; padding:20px; margin-bottom:20px;
+      box-shadow:0 10px 30px rgba(0,0,0,0.2);
+    }
+    h1{ color:#667eea; font-size:22px; margin-bottom:10px; }
+    .route-info{ color:#666; font-size:14px; line-height:1.6; }
+
+    .day-type{
+      display:inline-block; background:#4caf50; color:white; padding:4px 12px;
+      border-radius:12px; font-size:13px; margin-top:8px;
+    }
+    .day-type.weekend{ background:#ff9800; }
+
+    .current-time{
+      font-size:32px; color:#667eea; font-weight:bold; text-align:center; margin-bottom:12px;
+    }
+
+    .controls{
+      display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap;
+      margin-top:10px;
+    }
+    .controls label{ font-size:14px; color:#666; font-weight:bold; }
+    .controls input[type="date"], .controls input[type="number"], .controls select{
+      padding:8px 10px; border-radius:8px; border:2px solid #667eea; font-size:14px;
+    }
+    .controls input[type="number"]{ width:90px; }
+    .controls button{
+      padding:8px 16px; border-radius:8px; border:0; background:#667eea; color:white;
+      font-weight:bold; cursor:pointer;
+    }
+    .controls button:hover{ background:#5568d3; }
+
+    .section-title{
+      font-size:18px; margin-bottom:12px; display:flex; align-items:center; gap:8px;
+    }
+    .section-title.bus{ color:#4caf50; }
+    .section-title.train{ color:#667eea; }
+
+    .mini-muted{ font-size:12px; color:#777; margin-top:-4px; margin-bottom:10px; }
+
+    .timetable-grid{
+      display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr));
+      gap:8px; margin-bottom:10px;
+    }
+
+    .divider{ border-top:2px dashed #e0e0e0; margin:18px 0; }
+
+    .time-item{
+      padding:10px 8px; border-radius:10px; text-align:center; font-weight:bold;
+      cursor:pointer; transition:all .2s; font-size:14px; position:relative;
+    }
+
+    .bus-time{ background:#e8f5e9; border:2px solid #4caf50; color:#2e7d32; }
+    .bus-time:hover{ background:#4caf50; color:white; transform:translateY(-2px); box-shadow:0 4px 8px rgba(0,0,0,.2); }
+
+    .train-time{ background:#e8eaff; border:2px solid #667eea; color:#667eea; }
+    .train-time:hover{ background:#667eea; color:white; transform:translateY(-2px); box-shadow:0 4px 8px rgba(0,0,0,.2); }
+
+    .train-time.express{ border-color:#e91e63; color:#e91e63; background:#fce4ec; }
+    .train-time.express:hover{ background:#e91e63; color:white; }
+
+    .train-time.semi{ border-color:#ff9800; color:#ff9800; background:#fff3e0; }
+    .train-time.semi:hover{ background:#ff9800; color:white; }
+
+    .time-item.selected{
+      box-shadow:0 4px 10px rgba(0,0,0,.25);
+      transform:translateY(-1px);
+      outline: 3px solid rgba(102,126,234,.25);
+    }
+
+    .time-item.past{
+      background:#f5f5f5 !important;
+      border-color:#e0e0e0 !important;
+      color:#9e9e9e !important;
+      cursor:not-allowed;
+      transform:none !important;
+      box-shadow:none !important;
+      outline:none !important;
+    }
+
+    /* 無効枠（事故防止） */
+    .time-item.disabled{
+      background:#f5f5f5 !important;
+      border-color:#e0e0e0 !important;
+      color:#b0b0b0 !important;
+      cursor:not-allowed !important;
+      transform:none !important;
+      box-shadow:none !important;
+      outline:none !important;
+      opacity:0.85;
+    }
+
+    .time-item.next{
+      outline: 3px solid rgba(255,152,0,.75);
+      box-shadow: 0 6px 14px rgba(255,152,0,.25);
+    }
+    .time-item.next::after{
+      content:"次";
+      position:absolute;
+      top:-10px; right:-10px;
+      background:#ff9800; color:white;
+      font-size:11px; padding:4px 8px; border-radius:999px;
+      border:2px solid white;
+    }
+
+    .train-type-badge{ font-size:10px; display:block; margin-top:2px; }
+
+    .results h2{ color:#667eea; font-size:18px; margin-bottom:12px; }
+    .result-item{
+      background:#f8f9ff; border-left:4px solid #667eea; padding:15px; margin-bottom:12px;
+      border-radius:10px;
+    }
+    .info-box{
+      background:#e3f2fd; border-left:4px solid #2196f3; padding:12px; margin-bottom:12px;
+      border-radius:8px; font-size:13px; color:#1565c0; line-height:1.5;
+    }
+    .timeline{ font-size:13px; color:#666; line-height:1.8; }
+    .badge{ display:inline-block; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:bold; }
+    .badge-express{ background:#e91e63; color:white; }
+    .badge-semi{ background:#ff9800; color:white; }
+
+    .total-time{
+      background:#f3e5f5; padding:8px; margin-top:8px; border-radius:8px;
+      font-size:13px; font-weight:bold; color:#7b1fa2; text-align:center;
+    }
+
+    .btn-col{ display:flex; flex-direction:column; gap:10px; }
+    .btn{
+      display:block; text-align:center; padding:12px 10px; border-radius:12px;
+      text-decoration:none; font-weight:bold; font-size:14px;
+      border:2px solid #667eea; color:#667eea; background:#f8f9ff; transition:.2s;
+    }
+    .btn:hover{ background:#667eea; color:white; transform:translateY(-1px); }
+    .btn.bus{ border-color:#4caf50; color:#2e7d32; background:#e8f5e9; }
+    .btn.bus:hover{ background:#4caf50; color:white; }
+    .btn.train{ background:#e8eaff; }
+    .btn.warn{ border-color:#ff9800; color:#bf6b00; background:#fff3e0; }
+    .btn.warn:hover{ background:#ff9800; color:white; }
+
+    .footer-note{ margin-top:10px; font-size:12px; color:#777; line-height:1.5; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>🏠 実家→自宅 帰宅アプリ</h1>
+      <div class="route-info">
+        ① 西砂町五丁目 →（くるりん下り）→ 西武立川（北/南どちらでもOK）<br/>
+        ② 買い物時間（西武立川）<br/>
+        ③ 西武立川 →（準急/急行のみ）→ 高田馬場（乗換なし）
+      </div>
+      <span class="day-type" id="dayType"></span>
+    </div>
+
+    <div class="card">
+      <div class="current-time" id="currentTime"></div>
+      <div class="controls">
+        <label>日付:</label>
+        <input id="targetDate" type="date">
+        <button id="todayBtn">今日</button>
+
+        <label>ダイヤ:</label>
+        <select id="dayMode">
+          <option value="auto" selected>自動</option>
+          <option value="weekday">平日</option>
+          <option value="saturday">土曜</option>
+          <option value="holiday">休日(日祝)</option>
+        </select>
+
+        <label>バス所要(分):</label>
+        <input id="busDur" type="number" min="5" max="60" step="1" value="20">
+
+        <label>余裕(分):</label>
+        <select id="bufferMin">
+          <option value="0">0</option>
+          <option value="3" selected>3</option>
+          <option value="5">5</option>
+          <option value="7">7</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="section-title bus">🚌 くるりん（西砂町五丁目→西武立川）</h2>
+      <div class="mini-muted">※ 表示は「平日」「土日祝」2枠。選択中ダイヤで無効な枠はタップ不可（事故防止）</div>
+
+      <h3 style="color:#4caf50; font-size:16px; margin-bottom:10px;">📅 平日ダイヤ</h3>
+      <div class="timetable-grid" id="weekdayBuses"></div>
+
+      <div class="divider"></div>
+
+      <h3 style="color:#ff9800; font-size:16px; margin-bottom:10px;">📅 土日祝ダイヤ</h3>
+      <div class="timetable-grid" id="weekendBuses"></div>
+    </div>
+
+    <div class="card">
+      <h2 class="section-title train">🚃 電車（西武立川→高田馬場）</h2>
+      <div class="mini-muted">※ 準急/急行のみ（各停・ライナーは非表示）／ 行き先は西武新宿行のみ（乗換なし担保）</div>
+      <div class="timetable-grid" id="trainTimes"></div>
+    </div>
+
+    <div class="card results" id="results">
+      <div class="mini-muted">バス or 電車をタップすると、買い物時間込み候補を出します</div>
+      <div class="info-box">
+        バス到着は「所要＋余裕」の目安、電車の発着はCSV実データ（各停/ライナー除外）です。
+      </div>
+      <div class="timeline" style="text-align:center;color:#999;">ここに候補が表示されます</div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:bold;color:#666;margin-bottom:10px;">🔗 裏づけチェック（必要なときだけ）</div>
+      <div class="btn-col">
+        <a class="btn bus" target="_blank" rel="noopener noreferrer"
+           href="https://www.city.tachikawa.lg.jp/kurashi/kotsu/1001930/1001956.html">
+          🚌 バス：くるりん（立川市）
+        </a>
+
+        <a class="btn train" target="_blank" rel="noopener noreferrer"
+           href="https://www.jorudan.co.jp/time/to/%E8%A5%BF%E6%AD%A6%E7%AB%8B%E5%B7%9D_%E9%AB%98%E7%94%B0%E9%A6%AC%E5%A0%B4/?r=%E8%A5%BF%E6%AD%A6%E6%96%B0%E5%AE%BF%E7%B7%9A">
+          🚃 電車：西武立川→高田馬場（ジョルダン）
+        </a>
+
+        <a class="btn warn" target="_blank" rel="noopener noreferrer"
+           href="https://www.seiburailway.jp/railwayinfo/">
+          🚦 西武：運行情報（遅延・運休）
+        </a>
+      </div>
+      <div class="footer-note">※このアプリで計画 → 最後に最新情報をリンクで確認</div>
+    </div>
+  </div>
+
+<script>
+  let holidayMap = null;
+
+  async function loadHolidaysJP() {
+    const url = "https://holidays-jp.github.io/api/v1/date.json";
+    const res = await fetch(url, { cache: "force-cache" });
+    if (!res.ok) throw new Error("holiday api failed");
+    holidayMap = await res.json();
+  }
+
+  function formatDateYYYYMMDD(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function getSelectedDate() {
+    const el = document.getElementById("targetDate");
+    if (el && el.value) return new Date(el.value + "T00:00:00");
+    return new Date();
+  }
+
+  function getDayMode() {
+    return document.getElementById("dayMode")?.value || "auto";
+  }
+
+  function getAutoDayClass(dateObj) {
+    const dow = dateObj.getDay();
+    const key = formatDateYYYYMMDD(dateObj);
+    const isHoliday = holidayMap && holidayMap[key];
+    if (isHoliday || dow === 0) return "holiday";
+    if (dow === 6) return "saturday";
+    return "weekday";
+  }
+
+  function getEffectiveDayClass() {
+    const mode = getDayMode();
+    if (mode === "weekday" || mode === "saturday" || mode === "holiday") return mode;
+    return getAutoDayClass(getSelectedDate());
+  }
+
+  function isSelectedToday() {
+    const now = new Date();
+    const selected = getSelectedDate();
+    return formatDateYYYYMMDD(now) === formatDateYYYYMMDD(selected);
+  }
+
+  function timeToMinutes(timeStr) {
+    const [h, m] = timeStr.split(":").map(Number);
+    return h * 60 + m;
+  }
+  function minutesToTime(mins) {
+    const h = Math.floor(mins / 60) % 24;
+    const m = mins % 60;
+    return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
+  }
+
+  function isPastTime(timeStr) {
+    if (!isSelectedToday()) return false;
+    const now = new Date();
+    const cur = now.getHours() * 60 + now.getMinutes();
+    return timeToMinutes(timeStr) < cur;
+  }
+
+  // バス：西砂町五丁目 → 西武立川（下り）
+  const busWeekday = ["07:39","08:09","08:39","09:09","09:39","10:09","10:47","12:19","13:04","13:49","14:34","15:24","16:54","17:39","18:24","19:09","19:54","21:24"];
+  const busWeekend = ["10:24","11:54","13:24","14:54","16:24","17:54","19:24","20:34"]; // 土日祝
+
+  function getBusListByDayClass(dayClass) {
+    return (dayClass === "weekday") ? busWeekday : busWeekend;
+  }
+
+  // 電車：CSVを配列化（各停/ライナーは除外）
+  const trainWeekdayRaw = [
+    ["05:15","06:01",46,"準急","西武新宿行"],
+    ["05:38","06:38",60,"西武新宿線(各駅停車)","西武新宿行"],
+    ["05:53","06:34",41,"急行","西武新宿行"],
+    ["06:11","06:55",44,"急行","西武新宿行"],
+    ["06:21","06:58",37,"拝島ライナー2号","西武新宿行"],
+    ["06:23","07:27",64,"西武新宿線(各駅停車)","西武新宿行"],
+    ["06:35","07:22",47,"急行","西武新宿行"],
+    ["06:43","07:38",55,"急行","西武新宿行"],
+    ["06:51","07:33",42,"拝島ライナー4号","西武新宿行"],
+    ["07:04","07:53",49,"準急","西武新宿行"],
+    ["07:15","08:01",46,"急行","西武新宿行"],
+    ["07:25","08:16",51,"急行","西武新宿行"],
+    ["07:35","08:23",48,"急行","西武新宿行"],
+    ["07:45","08:33",48,"準急","西武新宿行"],
+    ["07:56","09:06",70,"西武新宿線(各駅停車)","西武新宿行"],
+    ["08:04","08:48",44,"拝島ライナー6号","西武新宿行"],
+    ["08:08","08:56",48,"準急","西武新宿行"],
+    ["08:18","09:09",51,"準急","西武新宿行"],
+    ["08:32","09:17",45,"急行","西武新宿行"],
+    ["08:44","09:24",40,"急行","西武新宿行"],
+    ["08:53","09:39",46,"急行","西武新宿行"],
+    ["09:22","10:03",41,"急行","西武新宿行"],
+    ["10:03","10:44",41,"急行","西武新宿行"],
+    ["10:23","11:04",41,"急行","西武新宿行"],
+    ["10:33","11:32",59,"西武新宿線(各駅停車)","西武新宿行"],
+    ["10:43","11:25",42,"急行","西武新宿行"],
+    ["11:03","11:44",41,"急行","西武新宿行"],
+    ["11:23","12:04",41,"急行","西武新宿行"],
+    ["11:43","12:25",42,"急行","西武新宿行"],
+    ["12:03","12:44",41,"急行","西武新宿行"],
+    ["12:23","13:04",41,"急行","西武新宿行"],
+    ["12:43","13:25",42,"急行","西武新宿行"],
+    ["13:03","13:44",41,"急行","西武新宿行"],
+    ["13:23","14:04",41,"急行","西武新宿行"],
+    ["13:43","14:25",42,"急行","西武新宿行"],
+    ["14:03","14:44",41,"急行","西武新宿行"],
+    ["14:23","15:04",41,"急行","西武新宿行"],
+    ["14:43","15:25",42,"急行","西武新宿行"],
+    ["15:03","15:44",41,"急行","西武新宿行"],
+    ["15:23","16:04",41,"急行","西武新宿行"],
+    ["15:43","16:25",42,"急行","西武新宿行"],
+    ["16:03","16:43",40,"急行","西武新宿行"],
+    ["16:13","16:58",45,"急行","西武新宿行"],
+    ["16:23","17:05",42,"急行","西武新宿行"],
+    ["16:45","17:28",43,"急行","西武新宿行"],
+    ["16:55","17:42",47,"準急","西武新宿行"],
+    ["17:05","17:49",44,"急行","西武新宿行"],
+    ["17:16","18:01",45,"準急","西武新宿行"],
+    ["17:26","18:07",41,"急行","西武新宿行"],
+    ["17:37","18:21",44,"急行","西武新宿行"],
+    ["17:57","18:42",45,"準急","西武新宿行"],
+    ["18:07","18:50",43,"急行","西武新宿行"],
+    ["18:27","19:29",62,"西武新宿線(各駅停車)","西武新宿行"],
+    ["18:37","19:36",59,"西武新宿線(各駅停車)","西武新宿行"],
+    ["18:47","19:32",45,"急行","西武新宿行"],
+    ["18:57","20:01",64,"西武新宿線(各駅停車)","西武新宿行"],
+    ["19:08","19:49",41,"急行","西武新宿行"],
+    ["19:27","20:30",63,"西武新宿線(各駅停車)","西武新宿行"],
+    ["19:47","20:33",46,"準急","西武新宿行"],
+    ["19:57","20:58",61,"西武新宿線(各駅停車)","西武新宿行"],
+    ["20:07","20:48",41,"急行","西武新宿行"],
+    ["20:27","21:31",64,"西武新宿線(各駅停車)","西武新宿行"],
+    ["20:48","21:51",63,"西武新宿線(各駅停車)","西武新宿行"],
+    ["21:07","21:46",39,"急行","西武新宿行"],
+    ["21:30","22:24",54,"西武新宿線(各駅停車)","西武新宿行"],
+    ["21:44","22:27",43,"急行","西武新宿行"],
+    ["21:55","22:53",58,"西武新宿線(各駅停車)","西武新宿行"],
+  ];
+
+  const trainSaturdayRaw = [
+    ["05:15","06:01",46,"準急","西武新宿行"],
+    ["05:39","06:37",58,"西武新宿線(各駅停車)","西武新宿行"],
+    ["05:59","06:40",41,"急行","西武新宿行"],
+    ["06:15","07:07",52,"西武新宿線(各駅停車)","西武新宿行"],
+    ["06:31","07:10",39,"急行","西武新宿行"],
+    ["06:48","07:50",62,"西武新宿線(各駅停車)","西武新宿行"],
+    ["07:01","07:40",39,"急行","西武新宿行"],
+    ["07:33","08:20",47,"準急","西武新宿行"],
+    ["07:42","08:27",45,"準急","西武新宿行"],
+    ["08:04","08:49",45,"準急","西武新宿行"],
+    ["08:32","09:14",42,"急行","西武新宿行"],
+    ["08:41","09:28",47,"急行","西武新宿行"],
+    ["09:01","09:41",40,"急行","西武新宿行"],
+    ["10:13","10:56",43,"急行","西武新宿行"],
+    ["10:43","11:25",42,"急行","西武新宿行"],
+    ["11:03","11:44",41,"急行","西武新宿行"],
+    ["11:23","12:04",41,"急行","西武新宿行"],
+    ["11:43","12:25",42,"急行","西武新宿行"],
+    ["12:03","12:44",41,"急行","西武新宿行"],
+    ["12:23","13:04",41,"急行","西武新宿行"],
+    ["12:43","13:25",42,"急行","西武新宿行"],
+    ["13:03","13:44",41,"急行","西武新宿行"],
+    ["13:23","14:04",41,"急行","西武新宿行"],
+    ["13:43","14:25",42,"急行","西武新宿行"],
+    ["14:03","14:44",41,"急行","西武新宿行"],
+    ["14:23","15:04",41,"急行","西武新宿行"],
+    ["14:43","15:25",42,"急行","西武新宿行"],
+    ["15:03","15:44",41,"急行","西武新宿行"],
+    ["15:23","16:04",41,"急行","西武新宿行"],
+    ["15:43","16:25",42,"急行","西武新宿行"],
+    ["16:23","17:09",46,"準急","西武新宿行"],
+    ["16:43","17:23",40,"急行","西武新宿行"],
+    ["16:55","17:40",45,"準急","西武新宿行"],
+    ["17:02","17:46",44,"急行","西武新宿行"],
+    ["17:55","18:41",46,"準急","西武新宿行"],
+    ["18:23","19:04",41,"急行","西武新宿行"],
+    ["18:33","19:18",45,"準急","西武新宿行"],
+    ["18:43","19:24",41,"急行","西武新宿行"],
+    ["19:23","20:05",42,"急行","西武新宿行"],
+    ["19:53","20:33",40,"急行","西武新宿行"],
+    ["20:42","21:24",42,"急行","西武新宿行"],
+    ["21:07","21:52",45,"急行","西武新宿行"],
+    ["21:36","22:20",44,"準急","西武新宿行"],
+    ["22:12","22:52",40,"急行","西武新宿行"],
+  ];
+
+  const trainHolidayRaw = [...trainSaturdayRaw];
+
+  function normalizeTrain(raw) {
+    return raw
+      .map(r => ({ depart:r[0], arrive:r[1], mins:r[2], type:r[3], dest:r[4] }))
+      .filter(t => {
+        if (t.dest !== "西武新宿行") return false;
+        if (t.type.includes("各駅停車")) return false;
+        if (t.type.includes("拝島ライナー")) return false;
+        return (t.type === "急行" || t.type === "準急");
+      })
+      .sort((a,b) => a.depart.localeCompare(b.depart));
+  }
+
+  const trainWeekday = normalizeTrain(trainWeekdayRaw);
+  const trainSaturday = normalizeTrain(trainSaturdayRaw);
+  const trainHoliday = normalizeTrain(trainHolidayRaw);
+
+  function getTrainByDayClass(dayClass) {
+    if (dayClass === "weekday") return trainWeekday;
+    if (dayClass === "saturday") return trainSaturday;
+    return trainHoliday;
+  }
+
+  function updateDayTypeLabel() {
+    const selected = getSelectedDate();
+    const mode = getDayMode();
+    const dayClass = getEffectiveDayClass();
+    const el = document.getElementById("dayType");
+
+    const prefix = (mode === "auto") ? "自動：" : "手動：";
+
+    if (dayClass === "weekday") {
+      el.textContent = `${prefix}平日ダイヤ`;
+      el.className = "day-type";
+    } else if (dayClass === "saturday") {
+      el.textContent = `${prefix}土曜ダイヤ`;
+      el.className = "day-type weekend";
+    } else {
+      const key = formatDateYYYYMMDD(selected);
+      const holidayName = (mode === "auto") ? (holidayMap && holidayMap[key]) : null;
+      el.textContent = holidayName ? `${prefix}祝日ダイヤ（${holidayName}）` : `${prefix}日曜/祝日ダイヤ`;
+      el.className = "day-type weekend";
+    }
+  }
+
+  function updateClock() {
+    const now = new Date();
+    document.getElementById("currentTime").textContent =
+      `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}:${String(now.getSeconds()).padStart(2,"0")}`;
+    updateDayTypeLabel();
+    updateNextHighlights();
+  }
+
+  function clearMarkers() {
+    document.querySelectorAll(".time-item.next").forEach(el => el.classList.remove("next"));
+  }
+
+  function markNext(containerEl, timeList) {
+    if (!isSelectedToday()) return;
+    const now = new Date();
+    const cur = now.getHours() * 60 + now.getMinutes();
+    const next = timeList.find(t => timeToMinutes(t) >= cur);
+    if (!next) return;
+    const el = [...containerEl.querySelectorAll(".time-item")].find(x => x.dataset.time === next);
+    if (el) el.classList.add("next");
+  }
+
+  function updateNextHighlights() {
+    clearMarkers();
+    const dayClass = getEffectiveDayClass();
+
+    markNext(
+      dayClass === "weekday"
+        ? document.getElementById("weekdayBuses")
+        : document.getElementById("weekendBuses"),
+      getBusListByDayClass(dayClass)
+    );
+
+    markNext(
+      document.getElementById("trainTimes"),
+      getTrainByDayClass(dayClass).map(t => t.depart)
+    );
+  }
+
+  function renderBus() {
+    const dayClass = getEffectiveDayClass();
+    const weekdayEl = document.getElementById("weekdayBuses");
+    const weekendEl = document.getElementById("weekendBuses");
+    weekdayEl.innerHTML = "";
+    weekendEl.innerHTML = "";
+
+    const weekdayEnabled = (dayClass === "weekday");
+    const weekendEnabled = (dayClass !== "weekday"); // saturday/holiday
+
+    // 平日枠
+    busWeekday.forEach(t => {
+      const d = document.createElement("div");
+      d.className = "time-item bus-time";
+      d.dataset.time = t;
+
+      if (!weekdayEnabled) {
+        d.classList.add("disabled");
+        d.onclick = null; // 事故防止：タップ不可
+      } else {
+        if (isPastTime(t)) d.classList.add("past");
+        d.onclick = (e) => { if (!d.classList.contains("past")) selectBus(t, e); };
+      }
+
+      d.textContent = t;
+      weekdayEl.appendChild(d);
+    });
+
+    // 土日祝枠
+    busWeekend.forEach(t => {
+      const d = document.createElement("div");
+      d.className = "time-item bus-time";
+      d.dataset.time = t;
+
+      if (!weekendEnabled) {
+        d.classList.add("disabled");
+        d.onclick = null; // 事故防止：タップ不可
+      } else {
+        if (isPastTime(t)) d.classList.add("past");
+        d.onclick = (e) => { if (!d.classList.contains("past")) selectBus(t, e); };
+      }
+
+      d.textContent = t;
+      weekendEl.appendChild(d);
+    });
+
+    updateNextHighlights();
+  }
+
+  function trainTypeClass(type) {
+    if (type === "急行") return "express";
+    if (type === "準急") return "semi";
+    return "";
+  }
+  function trainBadge(type) {
+    if (type === "急行") return ["badge-express", "急行"];
+    if (type === "準急") return ["badge-semi", "準急"];
+    return ["", type];
+  }
+
+  function renderTrain() {
+    const dayClass = getEffectiveDayClass();
+    const list = getTrainByDayClass(dayClass);
+
+    const el = document.getElementById("trainTimes");
+    el.innerHTML = "";
+
+    list.forEach(tr => {
+      const d = document.createElement("div");
+      const past = isPastTime(tr.depart);
+
+      d.className = `time-item train-time ${trainTypeClass(tr.type)}`;
+      d.dataset.time = tr.depart;
+      if (past) d.classList.add("past");
+
+      const label = trainBadge(tr.type)[1];
+      d.innerHTML = `${tr.depart}<span class="train-type-badge">${label}</span>`;
+      d.onclick = (e) => { if (!past) selectTrain(tr, e); };
+      el.appendChild(d);
+    });
+
+    updateNextHighlights();
+  }
+
+  function clearSelected() {
+    document.querySelectorAll(".time-item.selected").forEach(el => el.classList.remove("selected"));
+  }
+
+  function selectBus(time, e) {
+    clearSelected();
+    e.currentTarget.classList.add("selected");
+    showTrainOptionsForBus(time);
+  }
+
+  function selectTrain(train, e) {
+    clearSelected();
+    e.currentTarget.classList.add("selected");
+    showBusOptionsForTrain(train);
+  }
+
+  function getParams() {
+    const busDur = Number(document.getElementById("busDur").value || 20);
+    const buffer = Number(document.getElementById("bufferMin").value || 0);
+    return { busDur, buffer };
+  }
+
+  function showTrainOptionsForBus(busDepart) {
+    const { busDur, buffer } = getParams();
+    const dayClass = getEffectiveDayClass();
+    const trains = getTrainByDayClass(dayClass);
+
+    const busArriveMin = timeToMinutes(busDepart) + busDur + buffer;
+    const busArrive = minutesToTime(busArriveMin);
+
+    const candidates = trains
+      .map(t => ({...t, shopping: timeToMinutes(t.depart) - busArriveMin}))
+      .filter(t => t.shopping >= 0 && t.shopping <= 240)
+      .slice(0, 10);
+
+    const res = document.getElementById("results");
+
+    if (!candidates.length) {
+      res.innerHTML = `
+        <h2>🚌 ${busDepart}発 を選択</h2>
+        <div class="info-box">西武立川 到着（目安） ${busArrive}（バス所要${busDur}分＋余裕${buffer}分）</div>
+        <div class="timeline" style="text-align:center;color:#999;">このバス到着後に乗れる電車が見つかりません</div>
+      `;
+      return;
+    }
+
+    let html = `<h2>🚌 ${busDepart}発 を選択</h2>`;
+    html += `<div class="info-box">西武立川 着（目安）${busArrive} → 乗れる電車候補（準急/急行・乗換なし）</div>`;
+
+    candidates.forEach(t => {
+      const [badgeClass] = trainBadge(t.type);
+      const total = (busDur + buffer) + t.shopping + t.mins;
+
+      html += `
+        <div class="result-item">
+          <div class="result-header">
+            <span class="result-time">${busDepart}発 → ${t.arrive}着</span>
+            <span class="badge ${badgeClass}">${t.type}</span>
+          </div>
+          <div class="timeline">
+            🚌 ${busDepart} 西砂町五丁目 発<br>
+            📍 ${busArrive} 西武立川 着（目安）<br>
+            🛒 買い物 ${t.shopping}分<br>
+            🚃 ${t.depart} 西武立川 発（${t.type}・${t.dest}）<br>
+            📍 ${t.arrive} 高田馬場 着（所要${t.mins}分）
+          </div>
+          <div class="total-time">合計 ${total}分（目安/実データ混在）</div>
+        </div>
+      `;
+    });
+
+    res.innerHTML = html;
+  }
+
+  function showBusOptionsForTrain(train) {
+    const { busDur, buffer } = getParams();
+    const dayClass = getEffectiveDayClass();
+    const buses = getBusListByDayClass(dayClass);
+
+    const candidates = buses
+      .map(b => {
+        const arriveMin = timeToMinutes(b) + busDur + buffer;
+        return { busDepart:b, busArrive: minutesToTime(arriveMin), shopping: timeToMinutes(train.depart) - arriveMin };
+      })
+      .filter(x => x.shopping >= 0 && x.shopping <= 240);
+
+    const res = document.getElementById("results");
+    const [badgeClass] = trainBadge(train.type);
+
+    if (!candidates.length) {
+      res.innerHTML = `
+        <h2>🚃 ${train.depart}発（${train.type}） を選択</h2>
+        <div class="info-box">この電車に間に合うバスが見つかりません（バス所要${busDur}分＋余裕${buffer}分で計算）</div>
+      `;
+      return;
+    }
+
+    let html = `<h2>🚃 ${train.depart}発（${train.type}） を選択</h2>`;
+    html += `<div class="info-box">高田馬場 ${train.arrive}着（所要${train.mins}分）に向け、間に合うバス候補</div>`;
+
+    candidates.slice(-10).reverse().forEach(x => {
+      const total = (busDur + buffer) + x.shopping + train.mins;
+      html += `
+        <div class="result-item">
+          <div class="result-header">
+            <span class="result-time">${x.busDepart}発 → ${train.arrive}着</span>
+            <span class="badge ${badgeClass}">${train.type}</span>
+          </div>
+          <div class="timeline">
+            🚌 ${x.busDepart} 西砂町五丁目 発<br>
+            📍 ${x.busArrive} 西武立川 着（目安）<br>
+            🛒 買い物 ${x.shopping}分<br>
+            🚃 ${train.depart} 西武立川 発（${train.type}・${train.dest}）<br>
+            📍 ${train.arrive} 高田馬場 着（所要${train.mins}分）
+          </div>
+          <div class="total-time">合計 ${total}分（目安/実データ混在）</div>
+        </div>
+      `;
+    });
+
+    res.innerHTML = html;
+  }
+
+  function rerenderAll() {
+    renderBus();
+    renderTrain();
+    updateDayTypeLabel();
+    updateNextHighlights();
+  }
+
+  async function init() {
+    const dateEl = document.getElementById("targetDate");
+    dateEl.value = formatDateYYYYMMDD(new Date());
+
+    document.getElementById("todayBtn").addEventListener("click", () => {
+      dateEl.value = formatDateYYYYMMDD(new Date());
+      rerenderAll();
+    });
+
+    dateEl.addEventListener("change", () => rerenderAll());
+    document.getElementById("dayMode").addEventListener("change", () => rerenderAll());
+    document.getElementById("busDur").addEventListener("change", () => rerenderAll());
+    document.getElementById("bufferMin").addEventListener("change", () => rerenderAll());
+
+    try { await loadHolidaysJP(); } catch (e) { holidayMap = null; }
+
+    setInterval(updateClock, 1000);
+    updateClock();
+    renderBus();
+    renderTrain();
+
+    setInterval(() => { renderBus(); renderTrain(); }, 60000);
+  }
+
+  init();
+</script>
+</body>
+</html>
